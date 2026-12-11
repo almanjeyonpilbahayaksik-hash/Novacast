@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NovaCast Tactical Command</title>
+    
+    <!-- Design & Iconographie Tactique -->
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Moteur WebRTC PeerJS -->
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+
+    <style>
+        :root {
+            --bg-black: #010402;
+            --bg-panel: rgba(2, 10, 4, 0.96);
+            --neon-green: #39ff14;
+            --neon-glow: rgba(57, 255, 20, 0.4);
+            --border-glow: rgba(57, 255, 20, 0.2);
+            --alert-red: #ff073a;
+            --alert-glow: rgba(255, 7, 58, 0.5);
+            --text-color: #d2ffd6;
+            --font-mono: 'Fira Code', monospace;
+            --font-title: 'Orbitron', sans-serif;
+            --safe-top: env(safe-area-inset-top, 0px);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-black);
+            color: var(--text-color);
+            font-family: var(--font-mono);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        body.red-alert {
+            animation: panic-flash 0.4s infinite alternate;
+        }
+
+        @keyframes panic-flash {
+            0% { background-color: var(--bg-black); }
+            100% { background-color: #2b0004; }
+        }
+
+        /* --- ÉCRAN DE DÉMARRAGE CINÉMATIQUE (5.5S) --- */
+        #splash-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            transition: transform 0.8s cubic-bezier(0.85, 0, 0.15, 1), opacity 0.8s ease;
+        }
+
+        #splash-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(1.1);
+        }
+
+        .splash-box {
+            width: 100%;
+            max-width: 380px;
+            border: 2px solid var(--neon-green);
+            background: rgba(1, 6, 2, 0.98);
+            padding: 25px 20px;
+            border-radius: 12px;
+            box-shadow: 0 0 30px var(--neon-glow);
+            text-align: center;
+        }
+
+        .loader-ring {
+            position: relative;
+            width: 70px;
+            height: 70px;
+            margin: 0 auto 20px auto;
+        }
+
+        .loader-ring::before, .loader-ring::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            border-radius: 50%;
+            border: 2px solid transparent;
+        }
+
+        .loader-ring::before {
+            border-top-color: var(--neon-green);
+            border-bottom-color: var(--neon-green);
+            animation: spin-clockwise 2s linear infinite;
+        }
+
+        .loader-ring::after {
+            border-left-color: var(--neon-green);
+            border-right-color: var(--neon-green);
+            opacity: 0.5;
+            animation: spin-counter 1.5s linear infinite;
+        }
+
+        @keyframes spin-clockwise { 100% { transform: rotate(360deg); } }
+        @keyframes spin-counter { 100% { transform: rotate(-360deg); } }
+
+        .splash-title {
+            font-family: var(--font-title);
+            font-size: 1.15rem;
+            letter-spacing: 4px;
+            color: #fff;
+            text-shadow: 0 0 10px var(--neon-glow);
+            margin-bottom: 4px;
+        }
+
+        .splash-subtitle {
+            font-size: 0.6rem;
+            color: var(--neon-green);
+            letter-spacing: 2px;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+        }
+
+        .splash-console {
+            width: 100%;
+            height: 110px;
+            background: #000;
+            border: 1px solid var(--border-glow);
+            border-radius: 6px;
+            padding: 10px;
+            font-size: 0.6rem;
+            color: #8affad;
+            text-align: left;
+            overflow-y: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-bottom: 20px;
+        }
+
+        .progress-bar-track {
+            width: 100%;
+            height: 5px;
+            background: rgba(57, 255, 20, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--neon-green);
+            box-shadow: 0 0 10px var(--neon-green);
+        }
+
+        /* --- CLAVIER SÉCURISÉ PIN (CODE : 4587) --- */
+        #lock-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            z-index: 9998;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            transition: opacity 0.5s ease;
+        }
+
+        #lock-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .lock-card {
+            width: 100%;
+            max-width: 320px;
+            text-align: center;
+        }
+
+        .lock-status-icon {
+            font-size: 2.2rem;
+            color: var(--neon-green);
+            text-shadow: 0 0 15px var(--neon-glow);
+            margin-bottom: 10px;
+        }
+
+        .lock-instruction {
+            font-family: var(--font-title);
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            margin-bottom: 25px;
+            text-transform: uppercase;
+        }
+
+        .dots-row {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .dot {
+            width: 14px;
+            height: 14px;
+            border: 2px solid var(--border-glow);
+            border-radius: 50%;
+            background: transparent;
+            transition: all 0.2s ease;
+        }
+
+        .dot.filled {
+            background: var(--neon-green);
+            border-color: var(--neon-green);
+            box-shadow: 0 0 8px var(--neon-green);
+        }
+
+        .lockout-msg {
+            color: var(--alert-red);
+            font-size: 0.75rem;
+            font-weight: bold;
+            height: 20px;
+            margin-bottom: 25px;
+            text-shadow: 0 0 5px var(--alert-glow);
+        }
+
+        .keypad-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            margin: 0 auto;
+            max-width: 250px;
+        }
+
+        .key {
+            aspect-ratio: 1;
+            background: rgba(57, 255, 20, 0.05);
+            border: 1.5px solid var(--border-glow);
+            color: #fff;
+            font-family: var(--font-title);
+            font-size: 1.3rem;
+            font-weight: bold;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.1s ease;
+        }
+
+        .key:active {
+            background: var(--neon-green);
+            color: #000;
+            box-shadow: 0 0 12px var(--neon-green);
+            transform: scale(0.9);
+        }
+
+        .key.action-key {
+            font-size: 0.8rem;
+            background: rgba(255, 7, 58, 0.08);
+            border-color: rgba(255, 7, 58, 0.3);
+            color: var(--alert-red);
+        }
+
+        .key.action-key:active {
+            background: var(--alert-red);
+            color: #fff;
+            box-shadow: 0 0 12px var(--alert-red);
+        }
+
+        /* --- INTERFACE PRINCIPALE (APP CONTAINER) --- */
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            filter: blur(15px);
+            transition: filter 0.8s ease;
+        }
+
+        #app-container.active {
+            filter: blur(0);
+        }
+
+        header {
+            padding: calc(var(--safe-top) + 10px) 15px 12px 15px;
+            background: rgba(0, 4, 1, 0.97);
+            border-bottom: 1.5px solid var(--border-glow);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo-box h1 {
+            font-family: var(--font-title);
+            font-size: 0.85rem;
+            color: #fff;
+            text-shadow: 0 0 8px var(--neon-glow);
+        }
+
+        .logo-box span {
+            font-size: 0.5rem;
+            color: var(--neon-green);
+            letter-spacing: 2px;
+            display: block;
+            text-transform: uppercase;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.65rem;
+        }
+
+        .pulse-light {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--neon-green);
+            box-shadow: 0 0 8px var(--neon-green);
+            animation: pulse-dot 1.5s infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 1; }
+        }
+
+        main {
+            flex-grow: 1;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 480px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .module-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-glow);
+            border-radius: 8px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .module-title {
+            font-family: var(--font-title);
+            font-size: 0.65rem;
+            color: var(--neon-green);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            border-bottom: 1px solid rgba(57, 255, 20, 0.15);
+            padding-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* --- MONITEUR RADAR --- */
+        .radar-frame {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1.25;
+            background: #000;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid rgba(57, 255, 20, 0.3);
+        }
+
+        #radar-canvas, #matrix-canvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+        }
+
+        #matrix-canvas {
+            opacity: 0.25;
+            pointer-events: none;
+        }
+
+        .radar-controls {
+            display: flex;
+            gap: 5px;
+            width: 100%;
+        }
+
+        .mode-btn {
+            flex: 1;
+            background: rgba(57, 255, 20, 0.05);
+            border: 1px solid var(--border-glow);
+            color: var(--text-color);
+            padding: 8px;
+            font-size: 0.65rem;
+            font-family: var(--font-mono);
+            border-radius: 4px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.2s ease;
+        }
+
+        .mode-btn.active {
+            background: var(--neon-green);
+            color: #000;
+            font-weight: bold;
+            box-shadow: 0 0 10px rgba(57, 255, 20, 0.3);
+            border-color: var(--neon-green);
+        }
+
+        /* --- LES 7 SCÉNARIOS STRICTS --- */
+        .scenarios-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 5px;
+        }
+
+        .scenario-pill {
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(57, 255, 20, 0.15);
+            border-radius: 5px;
+            padding: 8px;
+            cursor: pointer;
+            font-size: 0.55rem;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .scenario-pill.active {
+            border-color: var(--neon-green);
+            background: rgba(57, 255, 20, 0.08);
+            box-shadow: 0 0 8px rgba(57, 255, 20, 0.1);
+        }
+
+        .scenario-pill i {
+            font-size: 0.75rem;
+            color: #8affad;
+        }
+
+        .scenario-pill.active i {
+            color: var(--neon-green);
+        }
+
+        /* --- INTERFACE DE PROJECTION --- */
+        .p2p-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .id-badge {
+            background: #000;
+            border: 1px dashed var(--border-glow);
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 0.65rem;
+            text-align: center;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .input-box {
+            flex-grow: 1;
+            background: #000;
+            border: 1px solid var(--border-glow);
+            color: var(--neon-green);
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            padding: 8px;
+            border-radius: 4px;
+            outline: none;
+        }
+
+        .input-box::placeholder {
+            color: rgba(57, 255, 20, 0.3);
+        }
+
+        .action-btn {
+            background: var(--neon-green);
+            color: #000;
+            border: none;
+            padding: 8px 12px;
+            font-family: var(--font-title);
+            font-size: 0.65rem;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* --- MODULE DESSIN TACTIQUE --- */
+        .canvas-container {
+            width: 100%;
+            aspect-ratio: 1.5;
+            background: #000;
+            border: 1px solid rgba(57, 255, 20, 0.2);
+            border-radius: 6px;
+            position: relative;
+        }
+
+        #draw-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        .canvas-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.6rem;
+        }
+
+        .btn-link {
+            color: var(--neon-green);
+            background: transparent;
+            border: none;
+            font-family: var(--font-mono);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        /* --- ARRET D'URGENCE (E-STOP) --- */
+        .estop-bar {
+            margin-top: auto;
+            padding: 10px 0;
+        }
+
+        .estop-btn {
+            width: 100%;
+            background: rgba(255, 7, 58, 0.1);
+            border: 2px solid var(--alert-red);
+            color: var(--alert-red);
+            font-family: var(--font-title);
+            font-size: 0.9rem;
+            font-weight: 900;
+            letter-spacing: 3px;
+            padding: 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(255, 7, 58, 0.2);
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+        }
+
+        .estop-btn:active {
+            background: var(--alert-red);
+            color: #fff;
+            box-shadow: 0 0 25px var(--alert-red);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- SÉQUENCE DE BOOT (5.5 SECONDES) -->
+    <div id="splash-screen">
+        <div class="splash-box">
+            <div class="loader-ring"></div>
+            <div class="splash-title">NOVACAST</div>
+            <div class="splash-subtitle">Tactical Protocol v9.5</div>
+            <div class="splash-console" id="boot-log"></div>
+            <div class="progress-bar-track">
+                <div class="progress-bar-fill" id="boot-progress"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SÉCURITÉ DE CODE PIN -->
+    <div id="lock-screen" class="hidden">
+        <div class="lock-card">
+            <div class="lock-status-icon"><i class="fa-solid fa-shield-halved"></i></div>
+            <div class="lock-instruction">Saisir le Code d'Accès</div>
+            <div class="dots-row">
+                <div class="dot" id="dot-0"></div>
+                <div class="dot" id="dot-1"></div>
+                <div class="dot" id="dot-2"></div>
+                <div class="dot" id="dot-3"></div>
+            </div>
+            <div class="lockout-msg" id="lockout-label"></div>
+            <div class="keypad-grid">
+                <div class="key" onclick="pressKey(1)">1</div>
+                <div class="key" onclick="pressKey(2)">2</div>
+                <div class="key" onclick="pressKey(3)">3</div>
+                <div class="key" onclick="pressKey(4)">4</div>
+                <div class="key" onclick="pressKey(5)">5</div>
+                <div class="key" onclick="pressKey(6)">6</div>
+                <div class="key" onclick="pressKey(7)">7</div>
+                <div class="key" onclick="pressKey(8)">8</div>
+                <div class="key" onclick="pressKey(9)">9</div>
+                <div class="key action-key" onclick="clearPin()">C</div>
+                <div class="key" onclick="pressKey(0)">0</div>
+                <div class="key action-key" onclick="submitPin()"><i class="fa-solid fa-right-to-bracket"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- INTERFACE APPLICATIVE -->
+    <div id="app-container">
+        <header>
+            <div class="header-brand">
+                <div class="logo-box">
+                    <h1>NOVACAST</h1>
+                    <span>Tactical Link</span>
+                </div>
+            </div>
+            <div class="system-status">
+                <div class="pulse-light"></div>
+                <div class="status-badge" id="host-peer-id">En attente d'ID...</div>
+            </div>
+        </header>
+
+        <main>
+            <!-- MODULE 1 : LE RADAR TACTILE -->
+            <div class="module-card">
+                <div class="module-title">
+                    <span>Moniteur de Détection</span>
+                    <span id="radar-mode-tag">Balayage Actif</span>
+                </div>
+                <div class="radar-frame">
+                    <canvas id="matrix-canvas"></canvas>
+                    <canvas id="radar-canvas"></canvas>
+                </div>
+                <div class="radar-controls">
+                    <button class="mode-btn active" id="btn-sweep" onclick="setRadarMode('sweep')">Balayage</button>
+                    <button class="mode-btn" id="btn-sonar" onclick="setRadarMode('sonar')">Recherche</button>
+                </div>
+            </div>
+
+            <!-- MODULE 2 : LES 7 CANAUX & SCÉNARIOS TACTIQUES -->
+            <div class="module-card">
+                <div class="module-title">Scénario de Transmission</div>
+                <div class="scenarios-grid">
+                    <div class="scenario-pill active" onclick="selectScenario(1, this)">
+                        <i class="fa-solid fa-mobile-screen"></i>
+                        <span>1. Téléphone à PC</span>
+                    </div>
+                    <div class="scenario-pill" onclick="selectScenario(2, this)">
+                        <i class="fa-solid fa-mobile-retro"></i>
+                        <span>2. Téléphone à Téléphone</span>
+                    </div>
+                    <div class="scenario-pill" onclick="selectScenario(3, this)">
+                        <i class="fa-solid fa-laptop"></i>
+                        <span>3. PC à Téléphone</span>
+                    </div>
+                    <div class="scenario-pill" onclick="selectScenario(4, this)">
+                        <i class="fa-solid fa-network-wired"></i>
+                        <span>4. Téléphone à Serveur</span>
+                    </div>
+                    <div class="scenario-pill" onclick="selectScenario(5, this)">
+                        <i class="fa-solid fa-tower-broadcast"></i>
+                        <span>5. Console de Salle</span>
+                    </div>
+                    <div class="scenario-pill" onclick="selectScenario(6, this)">
+                        <i class="fa-solid fa-vr-cardboard"></i>
+                        <span>6. Casque VR</span>
+                    </div>
+                    <div class="scenario-pill" onclick="selectScenario(7, this)">
+                        <i class="fa-solid fa-satellite-dish"></i>
+                        <span>7. Satellite Auxiliaire</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODULE 3 : PROJECTEUR P2P -->
+            <div class="module-card">
+                <div class="module-title">Appairage & Contrôle</div>
+                <div class="p2p-panel">
+                    <div class="id-badge">
+                        <i class="fa-solid fa-fingerprint"></i>
+                        <span id="display-my-id">ID : Chargement...</span>
+                    </div>
+                    <div class="input-row">
+                        <input type="text" id="target-peer-input" class="input-box" placeholder="Saisir ID Récepteur">
+                        <button class="action-btn" onclick="connectToPeer()">
+                            <i class="fa-solid fa-link"></i> Connecter
+                        </button>
+                    </div>
+                    <div class="input-row">
+                        <input type="text" id="tactical-msg-input" class="input-box" placeholder="Saisir un message tactique">
+                        <button class="action-btn" onclick="sendTacticalMessage()">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODULE 4 : TABLEAU DE SCRIPTION TACTIQUE -->
+            <div class="module-card">
+                <div class="module-title">
+                    <span>Ardoise Scriptorielle</span>
+                    <button class="btn-link" onclick="clearDrawCanvas()"><i class="fa-solid fa-trash-can"></i> Effacer</button>
+                </div>
+                <div class="canvas-container">
+                    <canvas id="draw-canvas"></canvas>
+                </div>
+            </div>
+
+            <!-- ARRÊT D'URGENCE INTERNE -->
+            <div class="estop-bar">
+                <button class="estop-btn" onclick="triggerEmergencyStop()">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Arrêt Immédiat (E-STOP)
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- VARIABLES D'ÉTAT & CONFIGURATION ---
+        const CONFIG = {
+            correctPin: "4587",
+            maxAttempts: 3,
+            lockoutTime: 180000 // 3 minutes en ms
+        };
+
+        let state = {
+            pinInput: "",
+            attempts: 0,
+            lockedUntil: 0,
+            activeScenario: 1,
+            radarMode: 'sweep', // 'sweep' ou 'sonar'
+            peer: null,
+            conn: null,
+            myId: null
+        };
+
+        // --- CYCLE DE BOOT CINÉMATIQUE (5.5s) ---
+        const bootLogData = [
+            "Initializing NovaCast core...",
+            "Checking local network modules... OK",
+            "Loading encryption keys (AES-256)... DONE",
+            "Establishing WebRTC proxy tunnel...",
+            "Syncing radar sensors (G-Band)... OK",
+            "Checking physical access barriers...",
+            "System online. Awaiting credentials."
+        ];
+
+        function runBootSequence() {
+            const logBox = document.getElementById("boot-log");
+            const progressBar = document.getElementById("boot-progress");
+            let duration = 5500;
+            let start = null;
+
+            function step(timestamp) {
+                if (!start) start = timestamp;
+                let progress = timestamp - start;
+                let percentage = Math.min((progress / duration) * 100, 100);
+                progressBar.style.width = percentage + "%";
+
+                let logIndex = Math.floor((percentage / 100) * bootLogData.length);
+                logBox.innerHTML = bootLogData.slice(0, logIndex + 1).map(line => `<div>[SYSTEM] ${line}</div>`).join('');
+                logBox.scrollTop = logBox.scrollHeight;
+
+                if (progress < duration) {
+                    requestAnimationFrame(step);
+                } else {
+                    document.getElementById("splash-screen").classList.add("hidden");
+                    document.getElementById("lock-screen").classList.remove("hidden");
+                    initSecurityState();
+                }
+            }
+            requestAnimationFrame(step);
+        }
+
+        // --- ENGINE DE SÉCURITÉ ---
+        function initSecurityState() {
+            const savedLock = localStorage.getItem("lockedUntil");
+            const savedAttempts = localStorage.getItem("pinAttempts");
+            if (savedLock) state.lockedUntil = parseInt(savedLock);
+            if (savedAttempts) state.attempts = parseInt(savedAttempts);
+            checkLockoutStatus();
+            updatePinDots();
+        }
+
+        function checkLockoutStatus() {
+            const now = Date.now();
+            const label = document.getElementById("lockout-label");
+            if (state.lockedUntil > now) {
+                let remaining = Math.ceil((state.lockedUntil - now) / 1000);
+                label.innerText = `ACCÈS BLOQUÉ : RÉESSAYER DANS ${remaining}S`;
+                setTimeout(checkLockoutStatus, 1000);
+            } else {
+                label.innerText = "";
+            }
+        }
+
+        function pressKey(num) {
+            if (Date.now() < state.lockedUntil) return;
+            if (state.pinInput.length < 4) {
+                state.pinInput += num;
+                updatePinDots();
+            }
+        }
+
+        function clearPin() {
+            state.pinInput = "";
+            updatePinDots();
+        }
+
+        function updatePinDots() {
+            for (let i = 0; i < 4; i++) {
+                const dot = document.getElementById(`dot-${i}`);
+                if (i < state.pinInput.length) {
+                    dot.classList.add("filled");
+                } else {
+                    dot.classList.remove("filled");
+                }
+            }
+        }
+
+        function submitPin() {
+            if (Date.now() < state.lockedUntil) return;
+            
+            if (state.pinInput === CONFIG.correctPin) {
+                state.attempts = 0;
+                localStorage.setItem("pinAttempts", 0);
+                document.getElementById("lock-screen").classList.add("hidden");
+                const appCont = document.getElementById("app-container");
+                appCont.classList.add("active");
+                initApplication();
+            } else {
+                state.attempts++;
+                localStorage.setItem("pinAttempts", state.attempts);
+                clearPin();
+                if (state.attempts >= CONFIG.maxAttempts) {
+                    state.lockedUntil = Date.now() + CONFIG.lockoutTime;
+                    localStorage.setItem("lockedUntil", state.lockedUntil);
+                    checkLockoutStatus();
+                } else {
+                    document.getElementById("lockout-label").innerText = `CODE ERRONÉ (${CONFIG.maxAttempts - state.attempts} ESSAIS RESTANTS)`;
+                }
+            }
+        }
+
+        // --- CONTRÔLE DES SCÉNARIOS ---
+        function selectScenario(num, element) {
+            state.activeScenario = num;
+            document.querySelectorAll(".scenario-pill").forEach(pill => pill.classList.remove("active"));
+            element.classList.add("active");
+            if (state.conn) {
+                state.conn.send({ type: "SCENARIO_CHANGE", value: num });
+            }
+        }
+
+        // --- DOUBLE MODE RADAR & MATRIX ---
+        let radarCanvas, radarCtx, matrixCanvas, matrixCtx;
+        let radarRotation = 0;
+        let radarDots = [];
+        let matrixColumns = [];
+
+        function initRadarAndMatrix() {
+            radarCanvas = document.getElementById("radar-canvas");
+            radarCtx = radarCanvas.getContext("2d");
+            matrixCanvas = document.getElementById("matrix-canvas");
+            matrixCtx = matrixCanvas.getContext("2d");
+
+            resizeRadarCanvases();
+            window.addEventListener('resize', resizeRadarCanvases);
+
+            // Création des colonnes pour l'effet Matrix
+            const cols = Math.floor(matrixCanvas.width / 10);
+            for (let i = 0; i < cols; i++) {
+                matrixColumns[i] = Math.random() * -100;
+            }
+
+            // Génération de vrais points d'écho radar
+            for (let i = 0; i < 5; i++) {
+                radarDots.push({
+                    angle: Math.random() * Math.PI * 2,
+                    distance: 0.2 + Math.random() * 0.7,
+                    opacity: Math.random(),
+                    size: 2 + Math.random() * 3
+                });
+            }
+
+            requestAnimationFrame(drawRadarFrame);
+            setInterval(updateMatrixData, 45);
+        }
+
+        function resizeRadarCanvases() {
+            const rect = radarCanvas.getBoundingClientRect();
+            radarCanvas.width = rect.width;
+            radarCanvas.height = rect.height;
+            matrixCanvas.width = rect.width;
+            matrixCanvas.height = rect.height;
+        }
+
+        function setRadarMode(mode) {
+            state.radarMode = mode;
+            document.getElementById("btn-sweep").classList.toggle("active", mode === 'sweep');
+            document.getElementById("btn-sonar").classList.toggle("active", mode === 'sonar');
+            document.getElementById("radar-mode-tag").innerText = mode === 'sweep' ? "Balayage Actif" : "Recherche Sonar";
+        }
+
+        function updateMatrixData() {
+            matrixCtx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+            matrixCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+            matrixCtx.fillStyle = '#39ff14';
+            matrixCtx.font = '8px monospace';
+
+            matrixColumns.forEach((y, x) => {
+                const char = String.fromCharCode(33 + Math.random() * 93);
+                matrixCtx.fillText(char, x * 10, y);
+                if (y > matrixCanvas.height && Math.random() > 0.975) {
+                    matrixColumns[x] = 0;
+                } else {
+                    matrixColumns[x] = y + 10;
+                }
+            });
+        }
+
+        function drawRadarFrame() {
+            radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+            const cx = radarCanvas.width / 2;
+            const cy = radarCanvas.height / 2;
+            const maxRadius = Math.min(cx, cy) * 0.9;
+
+            // Réticule circulaire de fond
+            radarCtx.strokeStyle = 'rgba(57, 255, 20, 0.15)';
+            radarCtx.lineWidth = 1;
+            for (let r = 0.2; r <= 1.0; r += 0.2) {
+                radarCtx.beginPath();
+                radarCtx.arc(cx, cy, maxRadius * r, 0, Math.PI * 2);
+                radarCtx.stroke();
+            }
+
+            // Axes
+            radarCtx.beginPath();
+            radarCtx.moveTo(cx - maxRadius, cy); radarCtx.lineTo(cx + maxRadius, cy);
+            radarCtx.moveTo(cx, cy - maxRadius); radarCtx.lineTo(cx, cy + maxRadius);
+            radarCtx.stroke();
+
+            if (state.radarMode === 'sweep') {
+                // Mode Balayage Rotatif
+                radarRotation = (radarRotation + 0.02) % (Math.PI * 2);
+                let gradient = radarCtx.createRadialGradient(cx, cy, 0, cx, cy, maxRadius);
+                gradient.addColorStop(0, 'rgba(57, 255, 20, 0)');
+                gradient.addColorStop(1, 'rgba(57, 255, 20, 0.25)');
+
+                radarCtx.fillStyle = gradient;
+                radarCtx.beginPath();
+                radarCtx.moveTo(cx, cy);
+                radarCtx.arc(cx, cy, maxRadius, radarRotation - 0.4, radarRotation);
+                radarCtx.closePath();
+                radarCtx.fill();
+            } else {
+                // Mode Sonar Pulsé (Ondes concentriques)
+                radarRotation = (radarRotation + 2) % maxRadius;
+                radarCtx.strokeStyle = `rgba(57, 255, 20, ${1 - radarRotation / maxRadius})`;
+                radarCtx.lineWidth = 2;
+                radarCtx.beginPath();
+                radarCtx.arc(cx, cy, radarRotation, 0, Math.PI * 2);
+                radarCtx.stroke();
+            }
+
+            // Affichage des signaux détectés (Points verts)
+            radarDots.forEach(dot => {
+                let dx = cx + Math.cos(dot.angle) * maxRadius * dot.distance;
+                let dy = cy + Math.sin(dot.angle) * maxRadius * dot.distance;
+                
+                radarCtx.shadowBlur = 10;
+                radarCtx.shadowColor = varColor('--neon-green');
+                radarCtx.fillStyle = `rgba(57, 255, 20, ${dot.opacity})`;
+                radarCtx.beginPath();
+                radarCtx.arc(dx, dy, dot.size, 0, Math.PI * 2);
+                radarCtx.fill();
+                radarCtx.shadowBlur = 0;
+
+                // Scintillement naturel
+                dot.opacity += (Math.random() - 0.5) * 0.1;
+                if (dot.opacity < 0.1) dot.opacity = 0.1;
+                if (dot.opacity > 1.0) dot.opacity = 1.0;
+            });
+
+            requestAnimationFrame(drawRadarFrame);
+        }
+
+        function varColor(name) {
+            return name === '--neon-green' ? '#39ff14' : '#ff073a';
+        }
+
+        // --- CADRAN À DESSIN TACTILE ---
+        let drawCanvas, drawCtx, isDrawing = false;
+
+        function initDrawCanvas() {
+            drawCanvas = document.getElementById("draw-canvas");
+            drawCtx = drawCanvas.getContext("2d");
+            resizeDrawCanvas();
+
+            drawCanvas.addEventListener("mousedown", startDrawing);
+            drawCanvas.addEventListener("mousemove", drawLine);
+            drawCanvas.addEventListener("mouseup", stopDrawing);
+            drawCanvas.addEventListener("mouseout", stopDrawing);
+
+            drawCanvas.addEventListener("touchstart", (e) => {
+                e.preventDefault();
+                const t = e.touches[0];
+                const rect = drawCanvas.getBoundingClientRect();
+                startDrawing({ clientX: t.clientX, clientY: t.clientY });
+            });
+            drawCanvas.addEventListener("touchmove", (e) => {
+                e.preventDefault();
+                const t = e.touches[0];
+                drawLine({ clientX: t.clientX, clientY: t.clientY });
+            });
+            drawCanvas.addEventListener("touchend", stopDrawing);
+        }
+
+        function resizeDrawCanvas() {
+            const rect = drawCanvas.parentNode.getBoundingClientRect();
+            drawCanvas.width = rect.width;
+            drawCanvas.height = rect.height;
+            drawCtx.strokeStyle = "#39ff14";
+            drawCtx.lineWidth = 3;
+            drawCtx.lineCap = "round";
+            drawCtx.lineJoin = "round";
+        }
+
+        function startDrawing(e) {
+            isDrawing = true;
+            const rect = drawCanvas.getBoundingClientRect();
+            drawCtx.beginPath();
+            drawCtx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+        }
+
+        function drawLine(e) {
+            if (!isDrawing) return;
+            const rect = drawCanvas.getBoundingClientRect();
+            let x = e.clientX - rect.left;
+            let y = e.clientY - rect.top;
+            drawCtx.lineTo(x, y);
+            drawCtx.stroke();
+
+            // Synchronise les tracés en temps réel si connecté en P2P
+            if (state.conn) {
+                state.conn.send({ type: "DRAW", x: x / drawCanvas.width, y: y / drawCanvas.height });
+            }
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+        }
+
+        function clearDrawCanvas() {
+            drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+            if (state.conn) {
+                state.conn.send({ type: "CLEAR_CANVAS" });
+            }
+        }
+
+        // --- PROTOCOLES ET TRANSMISSIONS DE COOPÉRATION P2P ---
+        function initP2P() {
+            state.peer = new Peer({
+                config: { 'iceServers': [{ 'urls': 'stun:stun.l.google.com:19302' }] }
+            });
+
+            state.peer.on('open', (id) => {
+                state.myId = id;
+                document.getElementById("host-peer-id").innerText = `ID: ${id}`;
+                document.getElementById("display-my-id").innerText = `ID : ${id}`;
+            });
+
+            state.peer.on('connection', (connection) => {
+                state.conn = connection;
+                setupConnectionListeners();
+                // Alerte l'utilisateur d'un écho détecté à proximité
+                radarDots.push({
+                    angle: Math.random() * Math.PI * 2,
+                    distance: 0.3,
+                    opacity: 1.0,
+                    size: 8
+                });
+            });
+        }
+
+        function connectToPeer() {
+            const targetId = document.getElementById("target-peer-input").value.trim();
+            if (!targetId) return;
+            state.conn = state.peer.connect(targetId);
+            setupConnectionListeners();
+        }
+
+        function setupConnectionListeners() {
+            state.conn.on('open', () => {
+                document.getElementById("host-peer-id").innerText = "TACTICAL LINK ONLINE";
+            });
+
+            state.conn.on('data', (data) => {
+                if (data.type === "SCENARIO_CHANGE") {
+                    const scenarios = document.querySelectorAll(".scenario-pill");
+                    selectScenario(data.value, scenarios[data.value - 1]);
+                } else if (data.type === "MSG") {
+                    // Injecte le texte dans l'historique ou le terminal de log
+                    const log = document.getElementById("boot-log");
+                    log.innerHTML += `<div style="color:var(--neon-green)">[ALERT LINK] ${data.text}</div>`;
+                    log.scrollTop = log.scrollHeight;
+                } else if (data.type === "DRAW") {
+                    let rx = data.x * drawCanvas.width;
+                    let ry = data.y * drawCanvas.height;
+                    drawCtx.lineTo(rx, ry);
+                    drawCtx.stroke();
+                } else if (data.type === "CLEAR_CANVAS") {
+                    drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+                } else if (data.type === "ESTOP") {
+                    activateEStopLocal();
+                }
+            });
+        }
+
+        function sendTacticalMessage() {
+            const input = document.getElementById("tactical-msg-input");
+            if (!state.conn || !input.value.trim()) return;
+            state.conn.send({ type: "MSG", text: input.value });
+            input.value = "";
+        }
+
+        // --- ARRET D'URGENCE INTERNE (E-STOP) ---
+        function triggerEmergencyStop() {
+            if (state.conn) {
+                state.conn.send({ type: "ESTOP" });
+            }
+            activateEStopLocal();
+        }
+
+        function activateEStopLocal() {
+            document.body.classList.add("red-alert");
+            if (state.peer) state.peer.destroy();
+            
+            setTimeout(() => {
+                document.body.classList.remove("red-alert");
+                state.pinInput = "";
+                localStorage.setItem("pinAttempts", 0);
+                document.getElementById("app-container").classList.remove("active");
+                document.getElementById("lock-screen").classList.remove("hidden");
+                clearPin();
+            }, 1500);
+        }
+
+        // --- INITIALISATION GLOBALE ---
+        function initApplication() {
+            initRadarAndMatrix();
+            initDrawCanvas();
+            initP2P();
+        }
+
+        window.onload = runBootSequence;
+    </script>
+</body>
+</html>
