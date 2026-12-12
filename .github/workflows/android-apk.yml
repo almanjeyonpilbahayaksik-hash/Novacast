@@ -32,8 +32,25 @@ jobs:
       - name: Build APK
         run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Install Android build tools
+        run: |
+          SDK="${ANDROID_HOME}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+
+      - name: Diagnose APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$AAPT" dump badging "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          sha256sum "$APK"
+
+      - name: Upload APK and diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: NovaCast-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: NovaCast-APK-Diagnostic
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
