@@ -25,8 +25,10 @@ class MainActivity : Activity() {
 
         setContentView(webView)
 
-        webView.loadUrl(
-            "https://almanjeyonpilbahayaksik-hash.github.io/Novacast/"
-        )
+        
+webView.loadUrl(
+    "https://almanjeyonpilbahayaksik-hash.github.io/Novacast/"
+)
+
     }
 }
